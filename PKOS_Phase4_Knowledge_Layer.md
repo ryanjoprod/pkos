@@ -33,7 +33,7 @@ services:
                                            # (via Tailscale's shared netns), not pkos-knowledge
 ```
 
-First run: reach the GUI at `127.0.0.1:8384` initially (SSH tunnel), then permanently at `https://pkos.<tailnet-name>.ts.net:8446` once routed through Caddy — set a GUI password, then add the Obsidian vault as a shared folder and pair it with the Syncthing app on your other devices using the device ID it generates. No separate server-side "account" — devices trust each other directly.
+First run: reach the GUI at `127.0.0.1:8384` initially (SSH tunnel), then permanently at `https://pkos.<your-tailnet>.ts.net:8446` once routed through Caddy — set a GUI password, then add the Obsidian vault as a shared folder and pair it with the Syncthing app on your other devices using the device ID it generates. No separate server-side "account" — devices trust each other directly.
 
 **Real findings from pairing a Windows device, worth knowing before you hit them yourself:**
 
@@ -84,7 +84,7 @@ Wiki.js needs its own database. Following the same isolation pattern used for Au
     networks: [pkos-knowledge, pkos-ai]   # pkos-ai only needed if you want it reachable from the same Caddy instance as everything else
 ```
 
-Deliberately pinned to `ghcr.io/requarks/wiki:2` — there's a `:3` tag floating around too, but it's still on Wiki.js's beta docs site as of this writing, not the stable release channel. First boot: visit port 3000 directly (SSH tunnel) or `https://pkos.<tailnet-name>.ts.net:8444` once routed through Caddy — Wiki.js runs you through its own setup wizard (admin email/password) rather than taking them as env vars in this version.
+Deliberately pinned to `ghcr.io/requarks/wiki:2` — there's a `:3` tag floating around too, but it's still on Wiki.js's beta docs site as of this writing, not the stable release channel. First boot: visit port 3000 directly (SSH tunnel) or `https://pkos.<your-tailnet>.ts.net:8444` once routed through Caddy — Wiki.js runs you through its own setup wizard (admin email/password) rather than taking them as env vars in this version.
 
 ---
 

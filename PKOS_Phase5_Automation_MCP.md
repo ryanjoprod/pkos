@@ -559,7 +559,7 @@ The `git config` identity matters too, not just `git init` — a repo with no id
 
 **mcpo needs its own Caddy route**, since the Direct registration path above connects from the browser, not Open WebUI's backend, and a browser can't resolve internal docker hostnames:
 ```caddyfile
-https://pkos.<tailnet-name>.ts.net:8448 {
+https://pkos.<your-tailnet>.ts.net:8448 {
     tls /certs/pkos.crt /certs/pkos.key
     reverse_proxy mcpo:8000
 }

@@ -4,7 +4,7 @@ Covers the Phase 3 acceptance criteria from the master plan: Authentik (SSO/OIDC
 
 Every step in this document has now actually been run against a real deployment, not just planned — six distinct issues surfaced along the way (a port collision with Portainer, a required Tailscale ACL tag declaration, HTTPS Certificates being opt-in, Caddy needing recreation rather than restart whenever Tailscale's container changes, a Docker-DNS gap that broke Open WebUI's OIDC backend calls specifically, and Authentik's binding system denying even superuser accounts without explicit group membership) — all folded into the steps below rather than left as separate war stories. The cert-renewal script in Section 6 (added 2026-12-14) was test-run successfully on 2026-12-15, and cert-expiry alerting to the phone was added the same day (see Section 6 and the Phase 6 deliverable, Section 1.1).
 
-**What actually changes vs. the Cloudflare version:** Cloudflare Tunnel gave you a real public DNS name with free subdomain routing (`ai.yourdomain.tld`, `auth.yourdomain.tld`, etc.), so Caddy could do simple host-based routing. Tailscale gives this node exactly **one** hostname on your tailnet (e.g. `pkos.<tailnet-name>.ts.net`), not free subdomains. Rather than fight that with DNS tricks or subpath rewriting (which risks breaking apps like Open WebUI or Authentik that assume they're deployed at the domain root), this version routes by **port** instead of subdomain — same single Tailscale sidecar, same single cert, same Caddy-as-router shape, just one hostname with a few different ports.
+**What actually changes vs. the Cloudflare version:** Cloudflare Tunnel gave you a real public DNS name with free subdomain routing (`ai.yourdomain.tld`, `auth.yourdomain.tld`, etc.), so Caddy could do simple host-based routing. Tailscale gives this node exactly **one** hostname on your tailnet (e.g. `pkos.<your-tailnet>.ts.net`), not free subdomains. Rather than fight that with DNS tricks or subpath rewriting (which risks breaking apps like Open WebUI or Authentik that assume they're deployed at the domain root), this version routes by **port** instead of subdomain — same single Tailscale sidecar, same single cert, same Caddy-as-router shape, just one hostname with a few different ports.
 
 ---
 
@@ -156,29 +156,29 @@ docker compose -f compose/ai.yml -f compose/infrastructure.yml up -d
 
 ## 2. `configs/Caddyfile`
 
-One hostname, routed by port rather than subdomain — replace `<tailnet-name>` with your tailnet's actual DNS name, found at Network → DNS in the Tailscale admin console (not the tailnet's display name under Settings → General — those are two different things; see the note on this earlier in the conversation if that's confusing):
+One hostname, routed by port rather than subdomain — replace `<your-tailnet>` with your tailnet's actual DNS name, found at Network → DNS in the Tailscale admin console (not the tailnet's display name under Settings → General — those are two different things; see the note on this earlier in the conversation if that's confusing):
 
 ```caddyfile
 {
     auto_https off
 }
 
-https://pkos.<tailnet-name>.ts.net {
+https://pkos.<your-tailnet>.ts.net {
     tls /certs/pkos.crt /certs/pkos.key
     reverse_proxy open-webui:8080
 }
 
-https://pkos.<tailnet-name>.ts.net:8443 {
+https://pkos.<your-tailnet>.ts.net:8443 {
     tls /certs/pkos.crt /certs/pkos.key
     reverse_proxy authentik-server:9000
 }
 
-https://pkos.<tailnet-name>.ts.net:8444 {
+https://pkos.<your-tailnet>.ts.net:8444 {
     tls /certs/pkos.crt /certs/pkos.key
     reverse_proxy wikijs:3000
 }
 
-https://pkos.<tailnet-name>.ts.net:8446 {
+https://pkos.<your-tailnet>.ts.net:8446 {
     tls /certs/pkos.crt /certs/pkos.key
     reverse_proxy syncthing:8384
 }
@@ -219,13 +219,13 @@ TS_AUTHKEY=
 
 # --- Open WebUI OIDC (add these to compose/ai.yml's open-webui service
 #     once Authentik is up and the provider/application below are created) ---
-WEBUI_URL=https://pkos.<tailnet-name>.ts.net
+WEBUI_URL=https://pkos.<your-tailnet>.ts.net
 ENABLE_OAUTH_SIGNUP=true
 OAUTH_CLIENT_ID=
 OAUTH_CLIENT_SECRET=
 OAUTH_PROVIDER_NAME=authentik
-OPENID_PROVIDER_URL=https://pkos.<tailnet-name>.ts.net:8443/application/o/<app-slug>/.well-known/openid-configuration
-OPENID_REDIRECT_URI=https://pkos.<tailnet-name>.ts.net/oauth/oidc/callback
+OPENID_PROVIDER_URL=https://pkos.<your-tailnet>.ts.net:8443/application/o/<app-slug>/.well-known/openid-configuration
+OPENID_REDIRECT_URI=https://pkos.<your-tailnet>.ts.net/oauth/oidc/callback
 ```
 
 ---
@@ -235,20 +235,20 @@ OPENID_REDIRECT_URI=https://pkos.<tailnet-name>.ts.net/oauth/oidc/callback
 1. **Define the `tag:pkos` ACL tag first** (Access Controls in the admin console — see the comment above the `TS_AUTHKEY` line in Section 3), *then* generate a Tailscale auth key and the `openssl` secrets. Fill in `.env`. Skipping the ACL step is the single most likely thing to trip this up — it fails with `requested tags [tag:pkos] are invalid or not permitted`, repeatedly, until the tag is declared tailnet-side.
 2. **Bring up the stack:** `docker compose -f compose/ai.yml -f compose/infrastructure.yml up -d`
 3. **Confirm Tailscale joined the tailnet:** `docker compose logs tailscale` should show a successful login, and `pkos` should appear in the Machines list in the Tailscale admin console.
-4. **Enable HTTPS Certificates for the tailnet — required, and off by default.** Admin console → **Network → DNS** → confirm MagicDNS is on → find **HTTPS Certificates** → **Enable HTTPS**. Skipping this gets you `500 Internal Server Error: your Tailscale account does not support getting TLS certs` on the next step, not a hint that this was needed first. Worth actually reading the disclosure before accepting it: enabling this publishes your tailnet's machine names and DNS name to a public Certificate Transparency ledger — `pkos.<tailnet-name>.ts.net` existing becomes publicly visible information, though the tailnet itself and anything running on it stays private.
+4. **Enable HTTPS Certificates for the tailnet — required, and off by default.** Admin console → **Network → DNS** → confirm MagicDNS is on → find **HTTPS Certificates** → **Enable HTTPS**. Skipping this gets you `500 Internal Server Error: your Tailscale account does not support getting TLS certs` on the next step, not a hint that this was needed first. Worth actually reading the disclosure before accepting it: enabling this publishes your tailnet's machine names and DNS name to a public Certificate Transparency ledger — `pkos.<your-tailnet>.ts.net` existing becomes publicly visible information, though the tailnet itself and anything running on it stays private.
 5. **Issue the TLS cert:**
    ```bash
    docker compose -f compose/ai.yml -f compose/infrastructure.yml exec tailscale tailscale cert \
      --cert-file=/certs/pkos.crt --key-file=/certs/pkos.key \
-     pkos.<tailnet-name>.ts.net
+     pkos.<your-tailnet>.ts.net
    docker compose -f compose/ai.yml -f compose/infrastructure.yml up -d --force-recreate caddy
    ```
    Note `--force-recreate`, not `restart` — Caddy shares Tailscale's network namespace (`network_mode: service:tailscale`), and **any time the `tailscale` container itself gets recreated for any reason** (this step, a troubleshooting restart, anything), Caddy needs the same treatment right after, or it's left pointing at a network namespace that no longer exists and fails to start entirely. Worth remembering as a standing rule for this stack, not just a one-time instruction.
-6. **Complete Authentik's first-run wizard** at `https://pkos.<tailnet-name>.ts.net:8443` — reachable directly now from any device on your tailnet, no SSH tunnel step needed (that was a Cloudflare-version-only workaround).
+6. **Complete Authentik's first-run wizard** at `https://pkos.<your-tailnet>.ts.net:8443` — reachable directly now from any device on your tailnet, no SSH tunnel step needed (that was a Cloudflare-version-only workaround).
 7. **Create groups:** Directory → Groups → add `Admin`, `Family`, `Guest`, `Research`.
 8. **Create the application** — Applications → Applications → **New Application** (this opens a combined wizard; older Authentik guides describe creating a Provider and Application as two separate steps under separate menus, but current versions do both together in one flow):
    - App step: name it, note the **Slug** — goes into `OPENID_PROVIDER_URL` below
-   - Provider step: choose **OAuth2/OpenID Connect**, set the Redirect URI to `https://pkos.<tailnet-name>.ts.net/oauth/oidc/callback`
+   - Provider step: choose **OAuth2/OpenID Connect**, set the Redirect URI to `https://pkos.<your-tailnet>.ts.net/oauth/oidc/callback`
    - On 2026.5 specifically, the Redirect URI field has a **type** selector that earlier guides won't mention — choose **Authorization** for this one
    - Submit. If the **Client ID**/**Client Secret** aren't shown directly, they're on the auto-created provider's detail page: Applications → Providers → click into it
 9. **Set Policy/Group/User Bindings on the application** — this is what actually decides who can log in, separate from creating it. Applications → Applications → click into the app → **Policy / Group / User Bindings** tab → **Create or bind...** → bind whichever of the groups from step 7 should have access (Admin and Family are the obvious candidates; Guest/Research is a real policy call, not something to default on). Two things worth knowing here:
@@ -266,10 +266,10 @@ OPENID_REDIRECT_URI=https://pkos.<tailnet-name>.ts.net/oauth/oidc/callback
 - Before testing the actual login, confirm Open WebUI's *backend* can reach the OIDC discovery endpoint at all — this is what the network alias above fixes, and it's worth confirming directly rather than only finding out via a failed browser login:
   ```bash
   docker run --rm --network container:$(docker compose -f compose/ai.yml ps -q open-webui) \
-    curlimages/curl:latest -s https://pkos.<tailnet-name>.ts.net:8443/application/o/<app-slug>/.well-known/openid-configuration
+    curlimages/curl:latest -s https://pkos.<your-tailnet>.ts.net:8443/application/o/<app-slug>/.well-known/openid-configuration
   ```
-  Every URL in the returned JSON (`issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri`, etc.) should use the same `pkos.<tailnet-name>.ts.net:8443` hostname your browser uses — not `authentik-server:9000` or anything else internal-only.
-- From a device with the Tailscale client installed and connected to your tailnet, visit `https://pkos.<tailnet-name>.ts.net`, confirm the cert is valid (no browser warning), click **"Continue with authentik"**, and confirm SSO login succeeds.
+  Every URL in the returned JSON (`issuer`, `authorization_endpoint`, `token_endpoint`, `jwks_uri`, etc.) should use the same `pkos.<your-tailnet>.ts.net:8443` hostname your browser uses — not `authentik-server:9000` or anything else internal-only.
+- From a device with the Tailscale client installed and connected to your tailnet, visit `https://pkos.<your-tailnet>.ts.net`, confirm the cert is valid (no browser warning), click **"Continue with authentik"**, and confirm SSO login succeeds.
 - From a device that is *not* on your tailnet, confirm the hostname doesn't resolve/connect at all.
 - From outside the Docker network, confirm Ollama/Postgres/Qdrant are still unreachable — unaffected by this change, since they were only ever bound to `127.0.0.1`.
 - Log in as a non-admin test account and confirm MFA is actually being prompted.
