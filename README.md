@@ -18,6 +18,7 @@ Names in `code` are the `container_name` values used in the compose files.
 | `open-webui` | Chat interface, RAG, and tool-calling front end |
 | `postgres` | Open WebUI's database |
 | `qdrant` | Vector store for RAG |
+| `searxng` | Self-hosted metasearch backend for Open WebUI web search (internal only; opt-in per chat) |
 | `mcpo` | Bridges MCP tool servers to Open WebUI (custom build: `ghcr.io/open-webui/mcpo:main` plus `ffmpeg`) |
 | Whisper server | Speech-to-text (`whisper.cpp`, custom CPU build compiled without AVX2) |
 | Piper TTS | Text-to-speech (`openedai-speech-min`, Piper-only variant) |
@@ -59,9 +60,9 @@ Names in `code` are the `container_name` values used in the compose files.
 | Homepage | Dashboard linking every service |
 | `portainer` | Container management (runs from its own standalone compose file) |
 
-The stack is split across several compose files (`ai`, `infrastructure`, `knowledge`, `monitoring`, `homepage`, `whisper`, `piper`, `activepieces`, `garage`) that must always be chained together with `-f`. `portainer.yml` is deliberately standalone.
+The stack is split across several compose files (`ai`, `infrastructure`, `knowledge`, `monitoring`, `homepage`, `whisper`, `piper`, `activepieces`, `garage`, `search`) that must always be chained together with `-f`. `portainer.yml` is deliberately standalone.
 
-Not currently running: Hermes Agent (removed after hitting an 8GB-VRAM ceiling; the investigation is kept as a reference), and the researched-but-unbuilt SearXNG and ComfyUI additions.
+Not currently running: Hermes Agent (removed after hitting an 8GB-VRAM ceiling; the investigation is kept as a reference), and the researched-but-unbuilt ComfyUI addition.
 
 ## Tested on
 
